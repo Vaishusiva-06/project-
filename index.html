@@ -5,268 +5,193 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Industrial Data Logger — RS485 Real-Time Monitor</title>
 
-<!-- Firebase SDK v9 (compat build — works in plain <script>) -->
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
-
-<!-- Chart.js for trend graphs -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 
 <style>
   :root {
-    --bg: #0f172a;
-    --panel: #1e293b;
-    --panel-2: #273449;
-    --border: #334155;
-    --text: #e2e8f0;
-    --muted: #94a3b8;
-    --green: #22c55e;
-    --red: #ef4444;
-    --amber: #f59e0b;
-    --blue: #3b82f6;
-    --cyan: #06b6d4;
+    --bg: #0f172a; --panel: #1e293b; --panel-2: #273449;
+    --border: #334155; --text: #e2e8f0; --muted: #94a3b8;
+    --green: #22c55e; --red: #ef4444; --amber: #f59e0b;
+    --blue: #3b82f6; --cyan: #06b6d4; --purple: #a855f7;
   }
   * { box-sizing: border-box; }
   body {
-    margin: 0;
-    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
-    background: var(--bg);
-    color: var(--text);
-    min-height: 100vh;
+    margin: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: var(--bg); color: var(--text); min-height: 100vh;
   }
   header {
     background: linear-gradient(135deg, #1e293b, #0f172a);
     border-bottom: 2px solid var(--border);
-    padding: 18px 28px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 12px;
+    padding: 18px 28px; display: flex; justify-content: space-between;
+    align-items: center; flex-wrap: wrap; gap: 12px;
   }
-  header h1 {
-    margin: 0;
-    font-size: 22px;
-    font-weight: 700;
-    letter-spacing: 0.5px;
-  }
+  header h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: 0.5px; }
   header h1 span { color: var(--cyan); }
   .status-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 6px 14px;
-    border-radius: 999px;
-    font-size: 13px;
-    font-weight: 600;
-    background: rgba(148, 163, 184, 0.15);
-    border: 1px solid var(--border);
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 6px 14px; border-radius: 999px; font-size: 13px; font-weight: 600;
+    background: rgba(148,163,184,0.15); border: 1px solid var(--border);
   }
-  .dot {
-    width: 10px; height: 10px; border-radius: 50%;
-    background: var(--muted);
-  }
-  .dot.online { background: var(--green); box-shadow: 0 0 8px var(--green); }
-  .dot.offline { background: var(--red); box-shadow: 0 0 8px var(--red); }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+  .dot.online  { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .dot.offline { background: var(--red);   box-shadow: 0 0 8px var(--red); }
 
   main { padding: 24px 28px; max-width: 1500px; margin: 0 auto; }
 
   .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
-    gap: 20px;
-    margin-bottom: 24px;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+    gap: 20px; margin-bottom: 24px;
   }
-
   .card {
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 20px;
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px;
     box-shadow: 0 4px 16px rgba(0,0,0,0.35);
   }
   .card-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 16px;
-    padding-bottom: 12px;
-    border-bottom: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--border);
   }
-  .card-title {
-    font-size: 16px;
-    font-weight: 700;
-    letter-spacing: 0.4px;
-  }
+  .card-title { font-size: 16px; font-weight: 700; letter-spacing: 0.4px; }
   .card-title small {
-    display: block;
-    color: var(--muted);
-    font-size: 11px;
-    font-weight: 400;
-    margin-top: 2px;
+    display: block; color: var(--muted);
+    font-size: 11px; font-weight: 400; margin-top: 2px;
   }
 
   .metric {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    padding: 10px 0;
-    border-bottom: 1px dashed rgba(148, 163, 184, 0.15);
+    display: flex; justify-content: space-between; align-items: baseline;
+    padding: 10px 0; border-bottom: 1px dashed rgba(148,163,184,0.15);
   }
   .metric:last-child { border-bottom: none; }
-  .metric-label {
-    color: var(--muted);
-    font-size: 13px;
-    text-transform: uppercase;
-    letter-spacing: 0.6px;
-  }
-  .metric-value {
-    font-size: 20px;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-  }
-  .metric-value small {
-    color: var(--muted);
-    font-size: 12px;
-    font-weight: 400;
-    margin-left: 4px;
-  }
+  .metric-label { color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: 0.6px; }
+  .metric-value { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .metric-value small { color: var(--muted); font-size: 12px; font-weight: 400; margin-left: 4px; }
   .metric-value.ok { color: var(--green); }
   .metric-value.warn { color: var(--amber); }
   .metric-value.bad { color: var(--red); }
   .metric-value.na { color: var(--muted); }
 
-  .fault-tags {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin-top: 10px;
-  }
+  .fault-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
   .tag {
-    padding: 4px 10px;
-    border-radius: 6px;
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.4px;
-    background: rgba(239, 68, 68, 0.15);
-    color: var(--red);
-    border: 1px solid rgba(239, 68, 68, 0.4);
+    padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 600;
+    letter-spacing: 0.4px; background: rgba(239,68,68,0.15);
+    color: var(--red); border: 1px solid rgba(239,68,68,0.4);
   }
   .tag.normal {
-    background: rgba(34, 197, 94, 0.12);
-    color: var(--green);
-    border-color: rgba(34, 197, 94, 0.4);
+    background: rgba(34,197,94,0.12); color: var(--green);
+    border-color: rgba(34,197,94,0.4);
   }
 
   .section-title {
-    font-size: 18px;
-    font-weight: 700;
-    margin: 8px 0 16px;
-    display: flex;
-    align-items: center;
-    gap: 10px;
+    font-size: 18px; font-weight: 700; margin: 8px 0 16px;
+    display: flex; align-items: center; gap: 10px;
   }
   .section-title::before {
-    content: '';
-    width: 4px;
-    height: 20px;
-    background: var(--cyan);
-    border-radius: 2px;
+    content: ''; width: 4px; height: 20px; background: var(--cyan); border-radius: 2px;
   }
 
-  table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 13px;
+  /* Summary stat row */
+  .stat-row {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 12px; margin-bottom: 16px;
   }
+  .stat-box {
+    background: var(--panel-2); border: 1px solid var(--border);
+    border-radius: 8px; padding: 12px 16px;
+  }
+  .stat-box .lbl {
+    font-size: 11px; color: var(--muted);
+    text-transform: uppercase; letter-spacing: 0.7px;
+  }
+  .stat-box .val {
+    font-size: 24px; font-weight: 700; margin-top: 4px;
+    font-variant-numeric: tabular-nums;
+  }
+  .stat-box.active  .val { color: var(--red); }
+  .stat-box.resolved .val { color: var(--green); }
+  .stat-box.total   .val { color: var(--cyan); }
+  .stat-box.mttr    .val { color: var(--amber); }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
   th, td {
-    padding: 10px 12px;
-    text-align: left;
+    padding: 10px 12px; text-align: left;
     border-bottom: 1px solid var(--border);
     font-variant-numeric: tabular-nums;
   }
   th {
-    background: var(--panel-2);
-    color: var(--muted);
-    font-size: 11px;
-    text-transform: uppercase;
-    letter-spacing: 0.8px;
-    font-weight: 700;
-    position: sticky;
-    top: 0;
+    background: var(--panel-2); color: var(--muted);
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.8px;
+    font-weight: 700; position: sticky; top: 0; z-index: 1;
   }
-  tr:hover td { background: rgba(59, 130, 246, 0.06); }
+  tr:hover td { background: rgba(59,130,246,0.06); }
 
-  .severity {
-    display: inline-block;
-    padding: 3px 8px;
-    border-radius: 4px;
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.5px;
+  tr.row-active td {
+    background: rgba(239,68,68,0.06) !important;
+    border-left: 3px solid var(--red);
   }
-  .sev-CRITICAL { background: rgba(239, 68, 68, 0.2); color: var(--red); }
-  .sev-WARNING  { background: rgba(245, 158, 11, 0.2); color: var(--amber); }
-  .sev-INFO     { background: rgba(59, 130, 246, 0.2); color: var(--blue); }
+  tr.row-active:hover td { background: rgba(239,68,68,0.11) !important; }
+
+  .sev {
+    display: inline-block; padding: 3px 8px; border-radius: 4px;
+    font-size: 10px; font-weight: 700; letter-spacing: 0.5px;
+  }
+  .sev-CRITICAL { background: rgba(239,68,68,0.2); color: var(--red); }
+  .sev-WARNING  { background: rgba(245,158,11,0.2); color: var(--amber); }
+
+  .status-badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 9px; border-radius: 4px;
+    font-size: 10px; font-weight: 700; letter-spacing: 0.5px;
+  }
+  .status-ACTIVE   { background: rgba(239,68,68,0.2); color: var(--red); }
+  .status-RESOLVED { background: rgba(34,197,94,0.2); color: var(--green); }
+
+  .duration {
+    font-family: 'Consolas', monospace;
+    font-size: 12px; color: var(--amber); font-weight: 600;
+  }
+  .duration.live::after {
+    content: '●'; color: var(--red); margin-left: 4px;
+    animation: pulse 1.2s infinite;
+  }
+  @keyframes pulse { 0%,100%{opacity:1;} 50%{opacity:0.3;} }
 
   .chart-wrap {
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 20px;
-    margin-bottom: 24px;
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px; margin-bottom: 24px;
   }
   .chart-wrap canvas { max-height: 260px; }
 
   .log-toolbar {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 12px;
-    margin-bottom: 12px;
+    display: flex; justify-content: space-between; align-items: center;
+    flex-wrap: wrap; gap: 12px; margin-bottom: 12px;
   }
   .log-toolbar .filters { display: flex; gap: 8px; flex-wrap: wrap; }
   select, button {
-    background: var(--panel-2);
-    color: var(--text);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 7px 12px;
-    font-size: 13px;
-    font-family: inherit;
-    cursor: pointer;
+    background: var(--panel-2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 6px;
+    padding: 7px 12px; font-size: 13px; font-family: inherit; cursor: pointer;
   }
   button:hover { background: #334155; }
   button.danger {
-    background: rgba(239, 68, 68, 0.15);
-    color: var(--red);
-    border-color: rgba(239, 68, 68, 0.4);
+    background: rgba(239,68,68,0.15); color: var(--red);
+    border-color: rgba(239,68,68,0.4);
   }
   .empty-row {
-    text-align: center;
-    color: var(--muted);
-    padding: 40px 12px;
-    font-style: italic;
+    text-align: center; color: var(--muted);
+    padding: 40px 12px; font-style: italic;
   }
   .table-scroll {
-    max-height: 420px;
-    overflow-y: auto;
-    border-radius: 8px;
-    border: 1px solid var(--border);
+    max-height: 520px; overflow-y: auto;
+    border-radius: 8px; border: 1px solid var(--border);
   }
   .table-scroll::-webkit-scrollbar { width: 8px; }
-  .table-scroll::-webkit-scrollbar-thumb {
-    background: var(--border);
-    border-radius: 4px;
-  }
+  .table-scroll::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
 
-  footer {
-    text-align: center;
-    color: var(--muted);
-    font-size: 12px;
-    padding: 24px;
-  }
+  footer { text-align: center; color: var(--muted); font-size: 12px; padding: 24px; }
+
+  .cell-muted { color: var(--muted); font-size: 11px; }
 </style>
 </head>
 <body>
@@ -281,20 +206,34 @@
 
 <main>
 
-  <!-- Node cards -->
-  <div class="grid" id="nodeGrid">
-    <!-- Node cards injected by JS -->
-  </div>
+  <div class="grid" id="nodeGrid"></div>
 
-  <!-- Trend chart -->
   <div class="chart-wrap">
     <div class="section-title">Real-Time Trends (last 60 samples)</div>
     <canvas id="trendChart"></canvas>
   </div>
 
-  <!-- Fault log -->
   <div class="card">
-    <div class="section-title">📋 Fault Log — Machine Fault History</div>
+    <div class="section-title">📋 Fault Log — Machine Fault History with Resolution</div>
+
+    <div class="stat-row">
+      <div class="stat-box active">
+        <div class="lbl">Active Faults</div>
+        <div class="val" id="statActive">0</div>
+      </div>
+      <div class="stat-box resolved">
+        <div class="lbl">Resolved</div>
+        <div class="val" id="statResolved">0</div>
+      </div>
+      <div class="stat-box total">
+        <div class="lbl">Total Events</div>
+        <div class="val" id="statTotal">0</div>
+      </div>
+      <div class="stat-box mttr">
+        <div class="lbl">Avg Resolve Time</div>
+        <div class="val" id="statMTTR">—</div>
+      </div>
+    </div>
 
     <div class="log-toolbar">
       <div class="filters">
@@ -308,7 +247,11 @@
           <option value="ALL">All Severities</option>
           <option value="CRITICAL">Critical</option>
           <option value="WARNING">Warning</option>
-          <option value="INFO">Info</option>
+        </select>
+        <select id="filterStatus">
+          <option value="ALL">All Status</option>
+          <option value="ACTIVE">Active Only</option>
+          <option value="RESOLVED">Resolved Only</option>
         </select>
       </div>
       <button class="danger" id="clearBtn">Clear Fault Log</button>
@@ -318,18 +261,20 @@
       <table>
         <thead>
           <tr>
-            <th>Time</th>
+            <th>Status</th>
             <th>Node</th>
             <th>Severity</th>
             <th>Fault</th>
-            <th>Vibration</th>
-            <th>Current</th>
-            <th>Temp</th>
-            <th>Fault Mask</th>
+            <th>Raised At</th>
+            <th>Resolved At</th>
+            <th>Duration</th>
+            <th>Vib @ Fault</th>
+            <th>Cur @ Fault</th>
+            <th>Temp @ Fault</th>
           </tr>
         </thead>
         <tbody id="faultBody">
-          <tr><td colspan="8" class="empty-row">No faults recorded yet.</td></tr>
+          <tr><td colspan="10" class="empty-row">No faults recorded yet.</td></tr>
         </tbody>
       </table>
     </div>
@@ -343,21 +288,20 @@
 
 <script>
 /* ==========================================================
-   FIREBASE INITIALIZATION
+   FIREBASE INIT
    ========================================================== */
 const firebaseConfig = {
   apiKey: "AIzaSyCyjzYXWiVTsTluYxBfhHP75xQoz0NWAhM",
   databaseURL: "https://project-b4cb4-default-rtdb.asia-southeast1.firebasedatabase.app"
 };
-
 firebase.initializeApp(firebaseConfig);
 const db = firebase.database();
 
 /* ==========================================================
-   STATE
+   CONSTANTS
    ========================================================== */
 const FAULT_BITS = {
-  current_sensor:  { bit: 0, name: "Current Sensor Failure",  severity: "CRITICAL" },
+  current_sensor:  { bit: 0, name: "Current Sensor Failure", severity: "CRITICAL" },
   mpu6050:         { bit: 1, name: "MPU6050 Failure",         severity: "CRITICAL" },
   ds18b20:         { bit: 2, name: "DS18B20 Failure",         severity: "WARNING"  },
   overcurrent:     { bit: 3, name: "Overcurrent",             severity: "CRITICAL" },
@@ -365,16 +309,13 @@ const FAULT_BITS = {
   vibration:       { bit: 5, name: "Excessive Vibration",     severity: "WARNING"  }
 };
 
-const nodeState   = {};   // latest snapshot per node id
-const lastFaults  = {};   // last fault mask per node (to detect transitions)
-const chartData   = {
-  labels: [],
-  vibration: [[], [], []],
-  current:   [[], [], []],
-  temp:      [[], [], []]
-};
+/* ==========================================================
+   STATE
+   ========================================================== */
+const nodeState      = {};
+const activeFaultId  = {};   // key = `${nodeId}_${faultKey}` → firebase push key
+const chartData = { labels: [], vibration: [[],[],[]], current: [[],[],[]] };
 const MAX_POINTS = 60;
-
 let trendChart = null;
 
 /* ==========================================================
@@ -382,361 +323,404 @@ let trendChart = null;
    ========================================================== */
 const connDot   = document.getElementById('connDot');
 const connLabel = document.getElementById('connLabel');
-
 db.ref('.info/connected').on('value', snap => {
-  const connected = snap.val() === true;
-  connDot.className   = 'dot ' + (connected ? 'online' : 'offline');
-  connLabel.textContent = connected ? 'Connected to Firebase' : 'Disconnected';
+  const c = snap.val() === true;
+  connDot.className = c ? 'dot online' : 'dot offline';
+  connLabel.textContent = c ? 'Connected to Firebase' : 'Disconnected';
 });
 
 /* ==========================================================
-   NODE CARD RENDERING
+   NODE CARDS
    ========================================================== */
 const nodeGrid = document.getElementById('nodeGrid');
-const nodeCards = {};
-
-function buildNodeCard(id) {
+[1,2,3].forEach(id => {
   const card = document.createElement('div');
   card.className = 'card';
-  card.id = 'card-' + id;
   card.innerHTML = `
     <div class="card-header">
-      <div class="card-title">
-        ESP32-${id}
-        <small>RS485 Slave Node</small>
-      </div>
+      <div class="card-title">ESP32-${id}<small>RS485 Slave Node</small></div>
       <div class="status-pill">
         <span class="dot offline" id="node-dot-${id}"></span>
         <span id="node-status-${id}">OFFLINE</span>
       </div>
     </div>
-
-    <div class="metric">
-      <span class="metric-label">Vibration</span>
-      <span class="metric-value" id="node-vib-${id}">—<small>g</small></span>
-    </div>
-    <div class="metric">
-      <span class="metric-label">Current</span>
-      <span class="metric-value" id="node-cur-${id}">—<small>A</small></span>
-    </div>
-    <div class="metric">
-      <span class="metric-label">Temperature</span>
-      <span class="metric-value" id="node-temp-${id}">—<small>°C</small></span>
-    </div>
-    <div class="metric">
-      <span class="metric-label">Uptime</span>
-      <span class="metric-value na" id="node-up-${id}">—<small>s</small></span>
-    </div>
-    <div class="metric">
-      <span class="metric-label">Last Update</span>
-      <span class="metric-value na" id="node-ts-${id}" style="font-size:13px;">—</span>
-    </div>
-
+    <div class="metric"><span class="metric-label">Vibration</span>
+      <span class="metric-value" id="node-vib-${id}">—<small>g</small></span></div>
+    <div class="metric"><span class="metric-label">Current</span>
+      <span class="metric-value" id="node-cur-${id}">—<small>A</small></span></div>
+    <div class="metric"><span class="metric-label">Temperature</span>
+      <span class="metric-value" id="node-temp-${id}">—<small>°C</small></span></div>
+    <div class="metric"><span class="metric-label">Uptime</span>
+      <span class="metric-value na" id="node-up-${id}">—<small>s</small></span></div>
+    <div class="metric"><span class="metric-label">Last Update</span>
+      <span class="metric-value na" id="node-ts-${id}" style="font-size:13px;">—</span></div>
     <div class="fault-tags" id="node-faults-${id}">
       <span class="tag normal">NO FAULTS</span>
     </div>
   `;
   nodeGrid.appendChild(card);
-  nodeCards[id] = card;
-}
-
-[1, 2, 3].forEach(buildNodeCard);
+});
 
 /* ==========================================================
-   VALUE CLASSIFIERS (thresholds — tweak as needed)
+   HELPERS
    ========================================================== */
-function vibClass(v)  { if (v == null) return 'na'; if (v >= 1.5) return 'bad'; if (v >= 1.0) return 'warn'; return 'ok'; }
-function curClass(c)  { if (c == null) return 'na'; if (c >= 3.0) return 'bad'; if (c >= 2.0) return 'warn'; return 'ok'; }
+function vibClass(v)  { if(v==null) return 'na'; if(v>=1.5) return 'bad'; if(v>=1.0) return 'warn'; return 'ok'; }
+function curClass(c)  { if(c==null) return 'na'; if(c>=3.0) return 'bad'; if(c>=2.0) return 'warn'; return 'ok'; }
 function tempClass(t) {
-  if (t == null) return 'na';
-  if (t <= -900) return 'na';
-  if (t >= 70) return 'bad';
-  if (t >= 50) return 'warn';
-  return 'ok';
+  if(t==null) return 'na'; if(t<=-900) return 'na';
+  if(t>=70) return 'bad'; if(t>=50) return 'warn'; return 'ok';
+}
+function fmtNum(v, d=2) { return (v==null||isNaN(v)) ? '—' : Number(v).toFixed(d); }
+function fmtTime(epochSec) {
+  if (!epochSec) return '—';
+  return new Date(epochSec*1000).toLocaleString('en-IN', { hour12: false });
+}
+function fmtDuration(ms) {
+  if (ms < 0) ms = 0;
+  const s = Math.floor(ms/1000);
+  if (s < 60)   return s + 's';
+  const m = Math.floor(s/60), rs = s%60;
+  if (m < 60)   return m + 'm ' + rs + 's';
+  const h = Math.floor(m/60), rm = m%60;
+  return h + 'h ' + rm + 'm';
+}
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 
 /* ==========================================================
-   FORMATTERS
+   FAULT TRANSITION HANDLER
+   - ON  (0→1): write a new FaultLog entry with status="ACTIVE"
+   - OFF (1→0): update the same FaultLog entry with
+                status="RESOLVED", resolved_at, duration,
+                and resolved sensor readings
    ========================================================== */
-function fmtNum(v, digits = 2) {
-  if (v == null || isNaN(v)) return '—';
-  return Number(v).toFixed(digits);
-}
-function fmtTime(epoch) {
-  if (!epoch) return '—';
-  const d = new Date(epoch * 1000);
-  return d.toLocaleString('en-IN', { hour12: false });
-}
-function fmtUptime(ms) {
-  if (ms == null) return '—';
-  return Math.floor(ms / 1000);
-}
-
-/* ==========================================================
-   FAULT TRANSITION DETECTION → push to Fault Log
-   ========================================================== */
-function detectFaultTransitions(nodeId, data) {
+function handleFaultTransitions(nodeId, data) {
   const newMask = Number(data.fault_mask || 0);
-  const prevMask = lastFaults[nodeId] || 0;
-  const newlySet = newMask & ~prevMask;   // bits that turned ON
-  const newlyCleared = prevMask & ~newMask; // bits that turned OFF
+  const prevMask = nodeState[nodeId]?.prevMask ?? 0;
+  const ts = data.last_update ? data.last_update : Math.floor(Date.now()/1000);
 
-  const timestamp = data.last_update ? data.last_update * 1000 : Date.now();
+  const raised  = newMask & ~prevMask;
+  const cleared = prevMask & ~newMask;
 
+  // ---- RAISED ----
   for (const [key, meta] of Object.entries(FAULT_BITS)) {
-    if (newlySet & (1 << meta.bit)) {
-      pushFaultLog({
-        timestamp,
+    if (!(raised & (1 << meta.bit))) continue;
+
+    const entry = {
+      nodeId,
+      faultKey:   key,
+      faultName:  meta.name,
+      severity:   meta.severity,
+      status:     'ACTIVE',
+      raised_at:  ts,
+      raised_uptime_ms: data.uptime_ms ?? null,
+      vibration:  data.vibration ?? null,
+      current:    data.current ?? null,
+      temperature:(data.temperature != null && data.temperature > -900)
+                    ? data.temperature : null,
+      fault_mask_at_raise: newMask
+    };
+
+    const ref = db.ref('FaultLog').push();
+    entry._key = ref.key;
+    activeFaultId[`${nodeId}_${key}`] = ref.key;
+    ref.set(entry).catch(e => console.warn('FaultLog raise write failed', e));
+  }
+
+  // ---- CLEARED ----
+  for (const [key, meta] of Object.entries(FAULT_BITS)) {
+    if (!(cleared & (1 << meta.bit))) continue;
+
+    const fbKey = activeFaultId[`${nodeId}_${key}`];
+    if (!fbKey) {
+      // No matching ACTIVE record found (maybe app reloaded mid-fault).
+      // Write a RESOLVED-only stub so history isn't lost.
+      const stub = {
         nodeId,
         faultKey: key,
         faultName: meta.name,
         severity: meta.severity,
+        status: 'RESOLVED',
+        raised_at: null,
+        resolved_at: ts,
+        duration_ms: null,
         vibration: data.vibration ?? null,
         current:   data.current ?? null,
         temperature: (data.temperature != null && data.temperature > -900)
                        ? data.temperature : null,
-        faultMask: newMask
-      });
+        fault_mask_at_resolve: newMask
+      };
+      db.ref('FaultLog').push(stub);
+      continue;
     }
-    if (newlyCleared & (1 << meta.bit)) {
-      pushFaultLog({
-        timestamp,
-        nodeId,
-        faultKey: key,
-        faultName: meta.name + " — CLEARED",
-        severity: "INFO",
-        vibration: data.vibration ?? null,
-        current:   data.current ?? null,
-        temperature: (data.temperature != null && data.temperature > -900)
-                       ? data.temperature : null,
-        faultMask: newMask
-      });
-    }
+
+    // Fetch the original entry to compute duration
+    db.ref('FaultLog/' + fbKey).once('value').then(snap => {
+      const orig = snap.val() || {};
+      const raisedSec = orig.raised_at || null;
+      const durationMs = raisedSec ? (ts - raisedSec) * 1000 : null;
+
+      const update = {
+        status:      'RESOLVED',
+        resolved_at: ts,
+        duration_ms: durationMs,
+        resolved_vibration:   data.vibration ?? null,
+        resolved_current:     data.current ?? null,
+        resolved_temperature: (data.temperature != null && data.temperature > -900)
+                                ? data.temperature : null,
+        fault_mask_at_resolve: newMask
+      };
+      db.ref('FaultLog/' + fbKey).update(update)
+        .catch(e => console.warn('FaultLog resolve update failed', e));
+    });
+
+    delete activeFaultId[`${nodeId}_${key}`];
   }
 
-  lastFaults[nodeId] = newMask;
+  // Store mask for next transition detection
+  nodeState[nodeId] = nodeState[nodeId] || {};
+  nodeState[nodeId].prevMask = newMask;
 }
 
 /* ==========================================================
-   FAULT LOG STORE (Firebase-backed + local cache)
-   ========================================================== */
-const faultBody = document.getElementById('faultBody');
-let faultEntries = [];
-
-function pushFaultLog(entry) {
-  // Persist to Firebase under /FaultLog
-  const ref = db.ref('FaultLog').push();
-  ref.set(entry).catch(err => console.warn('FaultLog write failed:', err));
-
-  // Also add locally for instant UI update
-  faultEntries.unshift(entry);
-  if (faultEntries.length > 500) faultEntries.pop();
-  renderFaultTable();
-}
-
-function renderFaultTable() {
-  const fn = document.getElementById('filterNode').value;
-  const fs = document.getElementById('filterSev').value;
-
-  const rows = faultEntries.filter(e =>
-    (fn === 'ALL' || String(e.nodeId) === fn) &&
-    (fs === 'ALL' || e.severity === fs)
-  );
-
-  if (rows.length === 0) {
-    faultBody.innerHTML = '<tr><td colspan="8" class="empty-row">No faults recorded yet.</td></tr>';
-    return;
-  }
-
-  faultBody.innerHTML = rows.map(e => `
-    <tr>
-      <td>${fmtTime(e.timestamp / 1000)}</td>
-      <td>ESP32-${e.nodeId}</td>
-      <td><span class="severity sev-${e.severity}">${e.severity}</span></td>
-      <td>${escapeHtml(e.faultName)}</td>
-      <td>${fmtNum(e.vibration)} g</td>
-      <td>${fmtNum(e.current)} A</td>
-      <td>${e.temperature == null ? 'N/A' : fmtNum(e.temperature) + ' °C'}</td>
-      <td>${e.faultMask}</td>
-    </tr>
-  `).join('');
-}
-
-function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, c => ({
-    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
-  }[c]));
-}
-
-/* ==========================================================
-   REALTIME NODE LISTENER
+   LIVE NODE LISTENER
    ========================================================== */
 function listenToNode(id) {
   db.ref('MachineMonitor/Node_' + id).on('value', snap => {
     const data = snap.val();
     if (!data) return;
 
-    nodeState[id] = data;
+    const prev = nodeState[id] || {};
+    nodeState[id] = { ...prev, ...data, prevMask: prev.prevMask || 0 };
 
-    // --- Status pill ---
+    // Status
     const online = data.status === 'ONLINE';
-    const dot = document.getElementById('node-dot-' + id);
-    const lbl = document.getElementById('node-status-' + id);
-    dot.className = 'dot ' + (online ? 'online' : 'offline');
-    lbl.textContent = online ? 'ONLINE' : 'OFFLINE';
+    document.getElementById('node-dot-' + id).className = 'dot ' + (online ? 'online' : 'offline');
+    document.getElementById('node-status-' + id).textContent = online ? 'ONLINE' : 'OFFLINE';
 
-    // --- Metric values ---
+    // Metrics
     const vibEl  = document.getElementById('node-vib-' + id);
-    const curEl  = document.getElementById('node-cur-' + id);
+    vibEl.innerHTML = `${fmtNum(data.vibration)}<small>g</small>`;
+    vibEl.className = 'metric-value ' + vibClass(data.vibration);
+
+    const curEl = document.getElementById('node-cur-' + id);
+    curEl.innerHTML = `${fmtNum(data.current)}<small>A</small>`;
+    curEl.className = 'metric-value ' + curClass(data.current);
+
     const tempEl = document.getElementById('node-temp-' + id);
-    const upEl   = document.getElementById('node-up-' + id);
-    const tsEl   = document.getElementById('node-ts-' + id);
-
-    vibEl.innerHTML  = `${fmtNum(data.vibration)}<small>g</small>`;
-    vibEl.className  = 'metric-value ' + vibClass(data.vibration);
-
-    curEl.innerHTML  = `${fmtNum(data.current)}<small>A</small>`;
-    curEl.className  = 'metric-value ' + curClass(data.current);
-
     if (data.temperature != null && data.temperature > -900) {
       tempEl.innerHTML = `${fmtNum(data.temperature)}<small>°C</small>`;
       tempEl.className = 'metric-value ' + tempClass(data.temperature);
     } else {
-      tempEl.innerHTML = `N/A`;
+      tempEl.innerHTML = 'N/A';
       tempEl.className = 'metric-value na';
     }
 
-    upEl.innerHTML  = `${fmtUptime(data.uptime_ms)}<small>s</small>`;
-    tsEl.textContent = data.last_update ? fmtTime(data.last_update) : '—';
+    document.getElementById('node-up-' + id).innerHTML =
+      `${Math.floor((data.uptime_ms||0)/1000)}<small>s</small>`;
+    document.getElementById('node-ts-' + id).textContent =
+      data.last_update ? fmtTime(data.last_update) : '—';
 
-    // --- Fault tags ---
-    const faultWrap = document.getElementById('node-faults-' + id);
-    if (data.faults) {
-      const active = Object.entries(data.faults)
-        .filter(([_, v]) => v === true)
-        .map(([k]) => FAULT_BITS[k]?.name || k);
-      if (active.length === 0) {
-        faultWrap.innerHTML = '<span class="tag normal">NO FAULTS</span>';
-      } else {
-        faultWrap.innerHTML = active.map(n => `<span class="tag">${escapeHtml(n)}</span>`).join('');
-      }
+    // Fault tags
+    const wrap = document.getElementById('node-faults-' + id);
+    const active = Object.entries(data.faults || {}).filter(([_,v]) => v === true);
+    if (active.length === 0) {
+      wrap.innerHTML = '<span class="tag normal">NO FAULTS</span>';
     } else {
-      faultWrap.innerHTML = '<span class="tag normal">NO FAULTS</span>';
+      wrap.innerHTML = active.map(([k]) =>
+        `<span class="tag">${escapeHtml(FAULT_BITS[k]?.name || k)}</span>`
+      ).join('');
     }
 
-    // --- Fault transition → log ---
-    detectFaultTransitions(id, data);
+    // Transition detection
+    handleFaultTransitions(id, data);
 
-    // --- Chart ---
-    updateChartData(id, data);
+    // Chart
+    updateChart(id, data);
   });
 }
-
-[1, 2, 3].forEach(listenToNode);
+[1,2,3].forEach(listenToNode);
 
 /* ==========================================================
-   FAULT LOG LOAD (past entries from Firebase)
+   FAULT LOG LIVE QUERY
    ========================================================== */
-db.ref('FaultLog').orderByKey().limitToLast(500).on('value', snap => {
+const faultBody = document.getElementById('faultBody');
+let faultEntries = [];
+
+db.ref('FaultLog').limitToLast(500).on('value', snap => {
   const val = snap.val() || {};
-  const list = Object.values(val).sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-  faultEntries = list;
+  faultEntries = Object.entries(val).map(([k,v]) => ({ _key: k, ...v }));
+
+  // Sort: ACTIVE first, then newest
+  faultEntries.sort((a, b) => {
+    if (a.status !== b.status) return a.status === 'ACTIVE' ? -1 : 1;
+    return (b.raised_at || b.resolved_at || 0) - (a.raised_at || a.resolved_at || 0);
+  });
+
   renderFaultTable();
+  updateStats();
 });
+
+/* ==========================================================
+   RENDER FAULT TABLE
+   ========================================================== */
+function renderFaultTable() {
+  const fn = document.getElementById('filterNode').value;
+  const fs = document.getElementById('filterSev').value;
+  const ft = document.getElementById('filterStatus').value;
+
+  const rows = faultEntries.filter(e =>
+    (fn === 'ALL' || String(e.nodeId) === fn) &&
+    (fs === 'ALL' || e.severity === fs) &&
+    (ft === 'ALL' || e.status === ft)
+  );
+
+  if (rows.length === 0) {
+    faultBody.innerHTML = '<tr><td colspan="10" class="empty-row">No fault records match your filters.</td></tr>';
+    return;
+  }
+
+  const now = Math.floor(Date.now()/1000);
+
+  faultBody.innerHTML = rows.map(e => {
+    const isActive = e.status === 'ACTIVE';
+    const resolvedTs = e.resolved_at || null;
+    const durationMs = isActive
+      ? (e.raised_at ? (now - e.raised_at) * 1000 : null)
+      : (e.duration_ms ?? (e.raised_at && resolvedTs ? (resolvedTs - e.raised_at) * 1000 : null));
+
+    const statusBadge = isActive
+      ? '<span class="status-badge status-ACTIVE">● ACTIVE</span>'
+      : '<span class="status-badge status-RESOLVED">✓ RESOLVED</span>';
+
+    const durationHtml = durationMs == null
+      ? '<span class="cell-muted">—</span>'
+      : `<span class="duration ${isActive ? 'live' : ''}">${fmtDuration(durationMs)}</span>`;
+
+    return `
+      <tr class="${isActive ? 'row-active' : ''}">
+        <td>${statusBadge}</td>
+        <td>ESP32-${e.nodeId}</td>
+        <td><span class="sev sev-${e.severity}">${e.severity}</span></td>
+        <td>${escapeHtml(e.faultName)}</td>
+        <td>${fmtTime(e.raised_at)}</td>
+        <td>${resolvedTs ? fmtTime(resolvedTs) : '<span class="cell-muted">pending…</span>'}</td>
+        <td>${durationHtml}</td>
+        <td>${fmtNum(e.vibration)} g</td>
+        <td>${fmtNum(e.current)} A</td>
+        <td>${e.temperature == null ? '<span class="cell-muted">N/A</span>' : fmtNum(e.temperature) + ' °C'}</td>
+      </tr>
+    `;
+  }).join('');
+}
+
+/* ==========================================================
+   STATS
+   ========================================================== */
+function updateStats() {
+  const active   = faultEntries.filter(e => e.status === 'ACTIVE').length;
+  const resolved = faultEntries.filter(e => e.status === 'RESOLVED').length;
+
+  const durations = faultEntries
+    .filter(e => e.status === 'RESOLVED' && e.duration_ms > 0)
+    .map(e => e.duration_ms);
+
+  const mttr = durations.length
+    ? durations.reduce((a,b)=>a+b,0) / durations.length
+    : null;
+
+  document.getElementById('statActive').textContent   = active;
+  document.getElementById('statResolved').textContent = resolved;
+  document.getElementById('statTotal').textContent    = faultEntries.length;
+  document.getElementById('statMTTR').textContent     = mttr ? fmtDuration(mttr) : '—';
+}
 
 /* ==========================================================
    CHART
    ========================================================== */
 function initChart() {
-  const ctx = document.getElementById('trendChart').getContext('2d');
-  trendChart = new Chart(ctx, {
+  trendChart = new Chart(document.getElementById('trendChart'), {
     type: 'line',
     data: {
       labels: chartData.labels,
       datasets: [
-        { label: 'N1 Vib (g)', data: chartData.vibration[0], borderColor: '#ef4444', backgroundColor: 'transparent', tension: 0.3, pointRadius: 0 },
-        { label: 'N2 Vib (g)', data: chartData.vibration[1], borderColor: '#f59e0b', backgroundColor: 'transparent', tension: 0.3, pointRadius: 0 },
-        { label: 'N3 Vib (g)', data: chartData.vibration[2], borderColor: '#22c55e', backgroundColor: 'transparent', tension: 0.3, pointRadius: 0 },
-        { label: 'N1 Cur (A)', data: chartData.current[0], borderColor: '#3b82f6', backgroundColor: 'transparent', tension: 0.3, pointRadius: 0, borderDash: [4,4] },
-        { label: 'N2 Cur (A)', data: chartData.current[1], borderColor: '#06b6d4', backgroundColor: 'transparent', tension: 0.3, pointRadius: 0, borderDash: [4,4] },
-        { label: 'N3 Cur (A)', data: chartData.current[2], borderColor: '#a855f7', backgroundColor: 'transparent', tension: 0.3, pointRadius: 0, borderDash: [4,4] }
+        { label:'N1 Vib (g)', data:chartData.vibration[0], borderColor:'#ef4444', tension:.3, pointRadius:0 },
+        { label:'N2 Vib (g)', data:chartData.vibration[1], borderColor:'#f59e0b', tension:.3, pointRadius:0 },
+        { label:'N3 Vib (g)', data:chartData.vibration[2], borderColor:'#22c55e', tension:.3, pointRadius:0 },
+        { label:'N1 Cur (A)', data:chartData.current[0],   borderColor:'#3b82f6', tension:.3, pointRadius:0, borderDash:[4,4] },
+        { label:'N2 Cur (A)', data:chartData.current[1],   borderColor:'#06b6d4', tension:.3, pointRadius:0, borderDash:[4,4] },
+        { label:'N3 Cur (A)', data:chartData.current[2],   borderColor:'#a855f7', tension:.3, pointRadius:0, borderDash:[4,4] }
       ]
     },
     options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      interaction: { mode: 'index', intersect: false },
-      plugins: {
-        legend: { labels: { color: '#94a3b8', font: { size: 11 } } }
-      },
-      scales: {
-        x: { ticks: { color: '#64748b', maxRotation: 0 }, grid: { color: '#1e293b' } },
-        y: { ticks: { color: '#64748b' }, grid: { color: '#1e293b' }, beginAtZero: true }
+      responsive:true, maintainAspectRatio:false,
+      interaction:{ mode:'index', intersect:false },
+      plugins:{ legend:{ labels:{ color:'#94a3b8', font:{size:11} } } },
+      scales:{
+        x:{ ticks:{ color:'#64748b', maxRotation:0 }, grid:{ color:'#1e293b' } },
+        y:{ ticks:{ color:'#64748b' }, grid:{ color:'#1e293b' }, beginAtZero:true }
       }
     }
   });
 }
 
-function updateChartData(id, data) {
-  // Only append once per polling cycle — use node 1's update as the clock
-  // For simplicity: append when last_update changes on node 1 OR when node 3 arrives
+function updateChart(id, data) {
+  const idx = id - 1;
   if (id !== 1) {
-    // Update the specific node's most recent value
-    const idx = id - 1;
     const len = chartData.labels.length;
     if (len > 0) {
-      chartData.vibration[idx][len - 1] = data.vibration ?? null;
-      chartData.current[idx][len - 1]   = data.current ?? null;
+      chartData.vibration[idx][len-1] = data.vibration ?? null;
+      chartData.current[idx][len-1]   = data.current ?? null;
     }
     if (trendChart) trendChart.update('none');
     return;
   }
 
-  // Node 1 = clock driver
-  const now = new Date();
-  chartData.labels.push(now.toLocaleTimeString('en-IN', { hour12: false }));
+  chartData.labels.push(new Date().toLocaleTimeString('en-IN', { hour12:false }));
   chartData.vibration[0].push(data.vibration ?? null);
   chartData.current[0].push(data.current ?? null);
 
-  // Fill other two nodes with their last known value
   for (let n = 2; n <= 3; n++) {
     const prev = nodeState[n];
     chartData.vibration[n-1].push(prev?.vibration ?? null);
     chartData.current[n-1].push(prev?.current ?? null);
   }
 
-  // Trim
   if (chartData.labels.length > MAX_POINTS) {
     chartData.labels.shift();
     chartData.vibration.forEach(a => a.shift());
     chartData.current.forEach(a => a.shift());
   }
-
   if (trendChart) trendChart.update('none');
 }
 
 /* ==========================================================
-   FILTERS + CLEAR
+   FILTERS + ACTIONS
    ========================================================== */
-document.getElementById('filterNode').addEventListener('change', renderFaultTable);
-document.getElementById('filterSev').addEventListener('change', renderFaultTable);
+['filterNode','filterSev','filterStatus'].forEach(id =>
+  document.getElementById(id).addEventListener('change', renderFaultTable)
+);
 
 document.getElementById('clearBtn').addEventListener('click', () => {
-  if (!confirm('Delete ALL fault log entries from Firebase? This cannot be undone.')) return;
-  db.ref('FaultLog').remove()
-    .then(() => {
-      faultEntries = [];
-      renderFaultTable();
-      alert('Fault log cleared.');
-    })
-    .catch(err => alert('Failed to clear: ' + err.message));
+  if (!confirm('Delete ALL fault log entries from Firebase? Cannot be undone.')) return;
+  db.ref('FaultLog').remove().then(() => alert('Fault log cleared.'));
 });
+
+/* ==========================================================
+   LIVE-REFRESH ACTIVE DURATIONS every second
+   ========================================================== */
+setInterval(() => {
+  if (faultEntries.some(e => e.status === 'ACTIVE')) {
+    renderFaultTable();
+    updateStats();
+  }
+}, 1000);
 
 /* ==========================================================
    BOOT
    ========================================================== */
 initChart();
-
 </script>
 </body>
 </html>
