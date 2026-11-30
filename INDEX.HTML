@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Industrial Data Logger — RS485 Real-Time Monitor</title>
+
+<!-- Firebase SDK v9 (compat build — works in plain <script>) -->
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+
+<!-- Chart.js for trend graphs -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --panel-2: #273449;
+    --border: #334155;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --green: #22c55e;
+    --red: #ef4444;
+    --amber: #f59e0b;
+    --blue: #3b82f6;
+    --cyan: #06b6d4;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+  }
+  header {
+    background: linear-gradient(135deg, #1e293b, #0f172a);
+    border-bottom: 2px solid var(--border);
+    padding: 18px 28px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  header h1 {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+  }
+  header h1 span { color: var(--cyan); }
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+    background: rgba(148, 163, 184, 0.15);
+    border: 1px solid var(--border);
+  }
+  .dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--muted);
+  }
+  .dot.online { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .dot.offline { background: var(--red); box-shadow: 0 0 8px var(--red); }
+
+  main { padding: 24px 28px; max-width: 1500px; margin: 0 auto; }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+    gap: 20px;
+    margin-bottom: 24px;
+  }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.35);
+  }
+  .card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .card-title {
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+  }
+  .card-title small {
+    display: block;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 400;
+    margin-top: 2px;
+  }
+
+  .metric {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding: 10px 0;
+    border-bottom: 1px dashed rgba(148, 163, 184, 0.15);
+  }
+  .metric:last-child { border-bottom: none; }
+  .metric-label {
+    color: var(--muted);
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+  }
+  .metric-value {
+    font-size: 20px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .metric-value small {
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 400;
+    margin-left: 4px;
+  }
+  .metric-value.ok { color: var(--green); }
+  .metric-value.warn { color: var(--amber); }
+  .metric-value.bad { color: var(--red); }
+  .metric-value.na { color: var(--muted); }
+
+  .fault-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+  }
+  .tag {
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.4px;
+    background: rgba(239, 68, 68, 0.15);
+    color: var(--red);
+    border: 1px solid rgba(239, 68, 68, 0.4);
+  }
+  .tag.normal {
+    background: rgba(34, 197, 94, 0.12);
+    color: var(--green);
+    border-color: rgba(34, 197, 94, 0.4);
+  }
+
+  .section-title {
+    font-size: 18px;
+    font-weight: 700;
+    margin: 8px 0 16px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .section-title::before {
+    content: '';
+    width: 4px;
+    height: 20px;
+    background: var(--cyan);
+    border-radius: 2px;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  th, td {
+    padding: 10px 12px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+    font-variant-numeric: tabular-nums;
+  }
+  th {
+    background: var(--panel-2);
+    color: var(--muted);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    font-weight: 700;
+    position: sticky;
+    top: 0;
+  }
+  tr:hover td { background: rgba(59, 130, 246, 0.06); }
+
+  .severity {
+    display: inline-block;
+    padding: 3px 8px;
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+  }
+  .sev-CRITICAL { background: rgba(239, 68, 68, 0.2); color: var(--red); }
+  .sev-WARNING  { background: rgba(245, 158, 11, 0.2); color: var(--amber); }
+  .sev-INFO     { background: rgba(59, 130, 246, 0.2); color: var(--blue); }
+
+  .chart-wrap {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 24px;
+  }
+  .chart-wrap canvas { max-height: 260px; }
+
+  .log-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .log-toolbar .filters { display: flex; gap: 8px; flex-wrap: wrap; }
+  select, button {
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 7px 12px;
+    font-size: 13px;
+    font-family: inherit;
+    cursor: pointer;
+  }
+  button:hover { background: #334155; }
+  button.danger {
+    background: rgba(239, 68, 68, 0.15);
+    color: var(--red);
+    border-color: rgba(239, 68, 68, 0.4);
+  }
+  .empty-row {
+    text-align: center;
+    color: var(--muted);
+    padding: 40px 12px;
+    font-style: italic;
+  }
+  .table-scroll {
+    max-height: 420px;
+    overflow-y: auto;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+  }
+  .table-scroll::-webkit-scrollbar { width: 8px; }
+  .table-scroll::-webkit-scrollbar-thumb {
+    background: var(--border);
+    border-radius: 4px;
+  }
+
+  footer {
+    text-align: center;
+    color: var(--muted);
+    font-size: 12px;
+    padding: 24px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>⚙️ Industrial Data Logger — <span>RS485 Real-Time Monitoring</span></h1>
+  <div class="status-pill">
+    <span class="dot" id="connDot"></span>
+    <span id="connLabel">Connecting to Firebase…</span>
+  </div>
+</header>
+
+<main>
+
+  <!-- Node cards -->
+  <div class="grid" id="nodeGrid">
+    <!-- Node cards injected by JS -->
+  </div>
+
+  <!-- Trend chart -->
+  <div class="chart-wrap">
+    <div class="section-title">Real-Time Trends (last 60 samples)</div>
+    <canvas id="trendChart"></canvas>
+  </div>
+
+  <!-- Fault log -->
+  <div class="card">
+    <div class="section-title">📋 Fault Log — Machine Fault History</div>
+
+    <div class="log-toolbar">
+      <div class="filters">
+        <select id="filterNode">
+          <option value="ALL">All Nodes</option>
+          <option value="1">Node 1</option>
+          <option value="2">Node 2</option>
+          <option value="3">Node 3</option>
+        </select>
+        <select id="filterSev">
+          <option value="ALL">All Severities</option>
+          <option value="CRITICAL">Critical</option>
+          <option value="WARNING">Warning</option>
+          <option value="INFO">Info</option>
+        </select>
+      </div>
+      <button class="danger" id="clearBtn">Clear Fault Log</button>
+    </div>
+
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Time</th>
+            <th>Node</th>
+            <th>Severity</th>
+            <th>Fault</th>
+            <th>Vibration</th>
+            <th>Current</th>
+            <th>Temp</th>
+            <th>Fault Mask</th>
+          </tr>
+        </thead>
+        <tbody id="faultBody">
+          <tr><td colspan="8" class="empty-row">No faults recorded yet.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</main>
+
+<footer>
+  ESP32-4 Master · RS485 UART2 @ 9600 baud · Firebase RTDB · &copy; 2025
+</footer>
+
+<script>
+/* ==========================================================
+   FIREBASE INITIALIZATION
+   ========================================================== */
+const firebaseConfig = {
+  apiKey: "AIzaSyCyjzYXWiVTsTluYxBfhHP75xQoz0NWAhM",
+  databaseURL: "https://project-b4cb4-default-rtdb.asia-southeast1.firebasedatabase.app"
+};
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+/* ==========================================================
+   STATE
+   ========================================================== */
+const FAULT_BITS = {
+  current_sensor:  { bit: 0, name: "Current Sensor Failure",  severity: "CRITICAL" },
+  mpu6050:         { bit: 1, name: "MPU6050 Failure",         severity: "CRITICAL" },
+  ds18b20:         { bit: 2, name: "DS18B20 Failure",         severity: "WARNING"  },
+  overcurrent:     { bit: 3, name: "Overcurrent",             severity: "CRITICAL" },
+  overtemperature: { bit: 4, name: "Overtemperature",         severity: "CRITICAL" },
+  vibration:       { bit: 5, name: "Excessive Vibration",     severity: "WARNING"  }
+};
+
+const nodeState   = {};   // latest snapshot per node id
+const lastFaults  = {};   // last fault mask per node (to detect transitions)
+const chartData   = {
+  labels: [],
+  vibration: [[], [], []],
+  current:   [[], [], []],
+  temp:      [[], [], []]
+};
+const MAX_POINTS = 60;
+
+let trendChart = null;
+
+/* ==========================================================
+   CONNECTION STATUS
+   ========================================================== */
+const connDot   = document.getElementById('connDot');
+const connLabel = document.getElementById('connLabel');
+
+db.ref('.info/connected').on('value', snap => {
+  const connected = snap.val() === true;
+  connDot.className   = 'dot ' + (connected ? 'online' : 'offline');
+  connLabel.textContent = connected ? 'Connected to Firebase' : 'Disconnected';
+});
+
+/* ==========================================================
+   NODE CARD RENDERING
+   ========================================================== */
+const nodeGrid = document.getElementById('nodeGrid');
+const nodeCards = {};
+
+function buildNodeCard(id) {
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.id = 'card-' + id;
+  card.innerHTML = `
+    <div class="card-header">
+      <div class="card-title">
+        ESP32-${id}
+        <small>RS485 Slave Node</small>
+      </div>
+      <div class="status-pill">
+        <span class="dot offline" id="node-dot-${id}"></span>
+        <span id="node-status-${id}">OFFLINE</span>
+      </div>
+    </div>
+
+    <div class="metric">
+      <span class="metric-label">Vibration</span>
+      <span class="metric-value" id="node-vib-${id}">—<small>g</small></span>
+    </div>
+    <div class="metric">
+      <span class="metric-label">Current</span>
+      <span class="metric-value" id="node-cur-${id}">—<small>A</small></span>
+    </div>
+    <div class="metric">
+      <span class="metric-label">Temperature</span>
+      <span class="metric-value" id="node-temp-${id}">—<small>°C</small></span>
+    </div>
+    <div class="metric">
+      <span class="metric-label">Uptime</span>
+      <span class="metric-value na" id="node-up-${id}">—<small>s</small></span>
+    </div>
+    <div class="metric">
+      <span class="metric-label">Last Update</span>
+      <span class="metric-value na" id="node-ts-${id}" style="font-size:13px;">—</span>
+    </div>
+
+    <div class="fault-tags" id="node-faults-${id}">
+      <span class="tag normal">NO FAULTS</span>
+    </div>
+  `;
+  nodeGrid.appendChild(card);
+  nodeCards[id] = card;
+}
+
+[1, 2, 3].forEach(buildNodeCard);
+
+/* ==========================================================
+   VALUE CLASSIFIERS (thresholds — tweak as needed)
+   ========================================================== */
+function vibClass(v)  { if (v == null) return 'na'; if (v >= 1.5) return 'bad'; if (v >= 1.0) return 'warn'; return 'ok'; }
+function curClass(c)  { if (c == null) return 'na'; if (c >= 3.0) return 'bad'; if (c >= 2.0) return 'warn'; return 'ok'; }
+function tempClass(t) {
+  if (t == null) return 'na';
+  if (t <= -900) return 'na';
+  if (t >= 70) return 'bad';
+  if (t >= 50) return 'warn';
+  return 'ok';
+}
+
+/* ==========================================================
+   FORMATTERS
+   ========================================================== */
+function fmtNum(v, digits = 2) {
+  if (v == null || isNaN(v)) return '—';
+  return Number(v).toFixed(digits);
+}
+function fmtTime(epoch) {
+  if (!epoch) return '—';
+  const d = new Date(epoch * 1000);
+  return d.toLocaleString('en-IN', { hour12: false });
+}
+function fmtUptime(ms) {
+  if (ms == null) return '—';
+  return Math.floor(ms / 1000);
+}
+
+/* ==========================================================
+   FAULT TRANSITION DETECTION → push to Fault Log
+   ========================================================== */
+function detectFaultTransitions(nodeId, data) {
+  const newMask = Number(data.fault_mask || 0);
+  const prevMask = lastFaults[nodeId] || 0;
+  const newlySet = newMask & ~prevMask;   // bits that turned ON
+  const newlyCleared = prevMask & ~newMask; // bits that turned OFF
+
+  const timestamp = data.last_update ? data.last_update * 1000 : Date.now();
+
+  for (const [key, meta] of Object.entries(FAULT_BITS)) {
+    if (newlySet & (1 << meta.bit)) {
+      pushFaultLog({
+        timestamp,
+        nodeId,
+        faultKey: key,
+        faultName: meta.name,
+        severity: meta.severity,
+        vibration: data.vibration ?? null,
+        current:   data.current ?? null,
+        temperature: (data.temperature != null && data.temperature > -900)
+                       ? data.temperature : null,
+        faultMask: newMask
+      });
+    }
+    if (newlyCleared & (1 << meta.bit)) {
+      pushFaultLog({
+        timestamp,
+        nodeId,
+        faultKey: key,
+        faultName: meta.name + " — CLEARED",
+        severity: "INFO",
+        vibration: data.vibration ?? null,
+        current:   data.current ?? null,
+        temperature: (data.temperature != null && data.temperature > -900)
+                       ? data.temperature : null,
+        faultMask: newMask
+      });
+    }
+  }
+
+  lastFaults[nodeId] = newMask;
+}
+
+/* ==========================================================
+   FAULT LOG STORE (Firebase-backed + local cache)
+   ========================================================== */
+const faultBody = document.getElementById('faultBody');
+let faultEntries = [];
+
+function pushFaultLog(entry) {
+  // Persist to Firebase under /FaultLog
+  const ref = db.ref('FaultLog').push();
+  ref.set(entry).catch(err => console.warn('FaultLog write failed:', err));
+
+  // Also add locally for instant UI update
+  faultEntries.unshift(entry);
+  if (faultEntries.length > 500) faultEntries.pop();
+  renderFaultTable();
+}
+
+function renderFaultTable() {
+  const fn = document.getElementById('filterNode').value;
+  const fs = document.getElementById('filterSev').value;
+
+  const rows = faultEntries.filter(e =>
+    (fn === 'ALL' || String(e.nodeId) === fn) &&
+    (fs === 'ALL' || e.severity === fs)
+  );
+
+  if (rows.length === 0) {
+    faultBody.innerHTML = '<tr><td colspan="8" class="empty-row">No faults recorded yet.</td></tr>';
+    return;
+  }
+
+  faultBody.innerHTML = rows.map(e => `
+    <tr>
+      <td>${fmtTime(e.timestamp / 1000)}</td>
+      <td>ESP32-${e.nodeId}</td>
+      <td><span class="severity sev-${e.severity}">${e.severity}</span></td>
+      <td>${escapeHtml(e.faultName)}</td>
+      <td>${fmtNum(e.vibration)} g</td>
+      <td>${fmtNum(e.current)} A</td>
+      <td>${e.temperature == null ? 'N/A' : fmtNum(e.temperature) + ' °C'}</td>
+      <td>${e.faultMask}</td>
+    </tr>
+  `).join('');
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+  }[c]));
+}
+
+/* ==========================================================
+   REALTIME NODE LISTENER
+   ========================================================== */
+function listenToNode(id) {
+  db.ref('MachineMonitor/Node_' + id).on('value', snap => {
+    const data = snap.val();
+    if (!data) return;
+
+    nodeState[id] = data;
+
+    // --- Status pill ---
+    const online = data.status === 'ONLINE';
+    const dot = document.getElementById('node-dot-' + id);
+    const lbl = document.getElementById('node-status-' + id);
+    dot.className = 'dot ' + (online ? 'online' : 'offline');
+    lbl.textContent = online ? 'ONLINE' : 'OFFLINE';
+
+    // --- Metric values ---
+    const vibEl  = document.getElementById('node-vib-' + id);
+    const curEl  = document.getElementById('node-cur-' + id);
+    const tempEl = document.getElementById('node-temp-' + id);
+    const upEl   = document.getElementById('node-up-' + id);
+    const tsEl   = document.getElementById('node-ts-' + id);
+
+    vibEl.innerHTML  = `${fmtNum(data.vibration)}<small>g</small>`;
+    vibEl.className  = 'metric-value ' + vibClass(data.vibration);
+
+    curEl.innerHTML  = `${fmtNum(data.current)}<small>A</small>`;
+    curEl.className  = 'metric-value ' + curClass(data.current);
+
+    if (data.temperature != null && data.temperature > -900) {
+      tempEl.innerHTML = `${fmtNum(data.temperature)}<small>°C</small>`;
+      tempEl.className = 'metric-value ' + tempClass(data.temperature);
+    } else {
+      tempEl.innerHTML = `N/A`;
+      tempEl.className = 'metric-value na';
+    }
+
+    upEl.innerHTML  = `${fmtUptime(data.uptime_ms)}<small>s</small>`;
+    tsEl.textContent = data.last_update ? fmtTime(data.last_update) : '—';
+
+    // --- Fault tags ---
+    const faultWrap = document.getElementById('node-faults-' + id);
+    if (data.faults) {
+      const active = Object.entries(data.faults)
+        .filter(([_, v]) => v === true)
+        .map(([k]) => FAULT_BITS[k]?.name || k);
+      if (active.length === 0) {
+        faultWrap.innerHTML = '<span class="tag normal">NO FAULTS</span>';
+      } else {
+        faultWrap.innerHTML = active.map(n => `<span class="tag">${escapeHtml(n)}</span>`).join('');
+      }
+    } else {
+      faultWrap.innerHTML = '<span class="tag normal">NO FAULTS</span>';
+    }
+
+    // --- Fault transition → log ---
+    detectFaultTransitions(id, data);
+
+    // --- Chart ---
+    updateChartData(id, data);
+  });
+}
+
+[1, 2, 3].forEach(listenToNode);
+
+/* ==========================================================
+   FAULT LOG LOAD (past entries from Firebase)
+   ========================================================== */
+db.ref('FaultLog').orderByKey().limitToLast(500).on('value', snap => {
+  const val = snap.val() || {};
+  const list = Object.values(val).sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+  faultEntries = list;
+  renderFaultTable();
+});
+
+/* ==========================================================
+   CHART
+   ========================================================== */
+function initChart() {
+  const ctx = document.getElementById('trendChart').getContext('2d');
+  trendChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: chartData.labels,
+      datasets: [
+        { label: 'N1 Vib (g)', data: chartData.vibration[0], borderColor: '#ef4444', backgroundColor: 'transparent', tension: 0.3, pointRadius: 0 },
+        { label: 'N2 Vib (g)', data: chartData.vibration[1], borderColor: '#f59e0b', backgroundColor: 'transparent', tension: 0.3, pointRadius: 0 },
+        { label: 'N3 Vib (g)', data: chartData.vibration[2], borderColor: '#22c55e', backgroundColor: 'transparent', tension: 0.3, pointRadius: 0 },
+        { label: 'N1 Cur (A)', data: chartData.current[0], borderColor: '#3b82f6', backgroundColor: 'transparent', tension: 0.3, pointRadius: 0, borderDash: [4,4] },
+        { label: 'N2 Cur (A)', data: chartData.current[1], borderColor: '#06b6d4', backgroundColor: 'transparent', tension: 0.3, pointRadius: 0, borderDash: [4,4] },
+        { label: 'N3 Cur (A)', data: chartData.current[2], borderColor: '#a855f7', backgroundColor: 'transparent', tension: 0.3, pointRadius: 0, borderDash: [4,4] }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { labels: { color: '#94a3b8', font: { size: 11 } } }
+      },
+      scales: {
+        x: { ticks: { color: '#64748b', maxRotation: 0 }, grid: { color: '#1e293b' } },
+        y: { ticks: { color: '#64748b' }, grid: { color: '#1e293b' }, beginAtZero: true }
+      }
+    }
+  });
+}
+
+function updateChartData(id, data) {
+  // Only append once per polling cycle — use node 1's update as the clock
+  // For simplicity: append when last_update changes on node 1 OR when node 3 arrives
+  if (id !== 1) {
+    // Update the specific node's most recent value
+    const idx = id - 1;
+    const len = chartData.labels.length;
+    if (len > 0) {
+      chartData.vibration[idx][len - 1] = data.vibration ?? null;
+      chartData.current[idx][len - 1]   = data.current ?? null;
+    }
+    if (trendChart) trendChart.update('none');
+    return;
+  }
+
+  // Node 1 = clock driver
+  const now = new Date();
+  chartData.labels.push(now.toLocaleTimeString('en-IN', { hour12: false }));
+  chartData.vibration[0].push(data.vibration ?? null);
+  chartData.current[0].push(data.current ?? null);
+
+  // Fill other two nodes with their last known value
+  for (let n = 2; n <= 3; n++) {
+    const prev = nodeState[n];
+    chartData.vibration[n-1].push(prev?.vibration ?? null);
+    chartData.current[n-1].push(prev?.current ?? null);
+  }
+
+  // Trim
+  if (chartData.labels.length > MAX_POINTS) {
+    chartData.labels.shift();
+    chartData.vibration.forEach(a => a.shift());
+    chartData.current.forEach(a => a.shift());
+  }
+
+  if (trendChart) trendChart.update('none');
+}
+
+/* ==========================================================
+   FILTERS + CLEAR
+   ========================================================== */
+document.getElementById('filterNode').addEventListener('change', renderFaultTable);
+document.getElementById('filterSev').addEventListener('change', renderFaultTable);
+
+document.getElementById('clearBtn').addEventListener('click', () => {
+  if (!confirm('Delete ALL fault log entries from Firebase? This cannot be undone.')) return;
+  db.ref('FaultLog').remove()
+    .then(() => {
+      faultEntries = [];
+      renderFaultTable();
+      alert('Fault log cleared.');
+    })
+    .catch(err => alert('Failed to clear: ' + err.message));
+});
+
+/* ==========================================================
+   BOOT
+   ========================================================== */
+initChart();
+
+</script>
+</body>
+</html>
